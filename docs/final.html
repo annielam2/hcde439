@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final Project: Thwack</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; line-height: 1.6; color: #222; background: #fff; }
+  h1 { margin-bottom: 0; }
+  .sub { color: #666; margin-top: 4px; }
+  h2 { margin-top: 48px; border-bottom: 2px solid #eee; padding-bottom: 4px; }
+  h3 { margin-top: 32px; }
+  figure { margin: 24px 0; }
+  figure img, figure video { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 6px; }
+  figcaption { font-size: 0.95em; color: #444; margin-top: 8px; }
+  pre { background: #f6f8fa; border: 1px solid #ddd; border-radius: 6px; padding: 16px; overflow-x: auto; font-size: 0.85em; line-height: 1.45; }
+  table { border-collapse: collapse; margin: 16px 0; width: 100%; }
+  th, td { border: 1px solid #ddd; padding: 6px 12px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  .todo { background: #fff4d6; border: 1px dashed #d4a017; border-radius: 6px; padding: 12px 16px; margin: 16px 0; }
+  .pitch { background: #f6f8fa; border-left: 4px solid #1f4e79; padding: 12px 18px; margin: 16px 0; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px 16px; }
+  .photo-grid figure { margin: 8px 0; }
+  .photo-grid img { aspect-ratio: 4 / 3; object-fit: cover; }
+  .photo-grid img.tall { object-position: 50% 65%; }
+  details { margin: 12px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  a { color: #1f4e79; }
+</style>
+</head>
+<body>
+<p><a href="index.html">&larr; Back to home</a></p>
+<h1>Final Project: Thwack</h1>
+<p class="sub">HCDE 439 Physical Computing &middot; Autumn 2026 &middot; Annie Lam</p>
+
+<div class="pitch">
+  <strong>Thwack</strong> is a tiny air-percussion toy that helps anyone feel like a drummer without owning drums. It responds to a hand swipe over its ultrasonic sensor by playing a drum hit with a matching flash of light, and plays a cymbal crash with a strobe when you shake it.
+</div>
+
+<!-- ============================================================ OVERVIEW -->
+<h2>Overview</h2>
+
+<h3>Demo</h3>
+<figure>
+  <video src="thwack_demo.mp4" controls playsinline preload="metadata" poster="thwack_finished.jpg"></video>
+  <figcaption>Thwack in its enclosure. Swiping a hand at it plays a drum hit, and shaking the box plays a cymbal crash. Each hit also shows on the laptop screen (&ldquo;DRUM!&rdquo; in blue, &ldquo;CRASH!&rdquo; in orange), changes the RGB LED on the lid, and flashes the glow window.</figcaption>
+</figure>
+
+<h3>What is it?</h3>
+<p>Thwack is a small box you play like a drum without touching it. Swipe your hand over the front and you hear a drum hit; pick it up and shake it and you hear a cymbal crash. Every hit also lights up: the white LED strip inside gives a quick pop for a drum hit or a strobe burst for a crash, and an RGB LED changes color depending on which kind of hit it was.</p>
+
+<h3>How does it work?</h3>
+<table>
+  <tr><th>You do</th><th>Thwack senses it with</th><th>Thwack responds with</th></tr>
+  <tr><td>Swipe a hand in front of it</td><td>Ultrasonic distance sensor (HC-SR04): your hand comes within 15&nbsp;cm</td><td>Drum sound, a quick bright pop on the LED strip, and the drum color on the RGB LED</td></tr>
+  <tr><td>Shake it</td><td>Accelerometer (MPU-6500): a sudden jump in acceleration</td><td>Cymbal crash sound, a 4-flash strobe on the LED strip, and the crash color on the RGB LED</td></tr>
+</table>
+<p>That&rsquo;s <strong>two kinds of input</strong> (distance and motion) and <strong>two kinds of output</strong> (light and sound). The Arduino Uno does the sensing and drives the lights. For sound, it sends the word <code>DRUM</code> or <code>CRASH</code> over USB to a p5.js page in Chrome, which plays a real drum sample through the laptop&rsquo;s speakers.</p>
+
+<h3>Why did I build it?</h3>
+<p>Most of my assignments this quarter were about light and timing: twinkling LEDs, a light show synced to a song, a remote-controlled LED strip. For the final project I wanted to turn that into something you <em>play</em>, where your own gestures trigger the sound and light instead of a fixed sequence in the code. Everyone has drummed on a desk with their hands; Thwack turns that habit into a small instrument anyone can pick up without practice.</p>
+
+<!-- ======================================================= TECHNICAL -->
+<h2>Technical implementation</h2>
+
+<h3>Bill of materials</h3>
+<table>
+  <tr><th>Qty</th><th>Part</th><th>What it&rsquo;s for</th></tr>
+  <tr><td>1</td><td>Arduino Uno R3 (Elegoo)</td><td>Reads the sensors, decides when a hit happens, drives the lights, and sends hits to the laptop</td></tr>
+  <tr><td>1</td><td>HC-SR04 ultrasonic distance sensor</td><td>Input: detects a hand swipe (drum)</td></tr>
+  <tr><td>1</td><td>MPU-6500 accelerometer/gyro board (labeled &ldquo;MPU-9250/6500/9255&rdquo;)</td><td>Input: detects a shake (crash). Powered from 3.3&nbsp;V.</td></tr>
+  <tr><td>1</td><td>RGB LED, common cathode</td><td>Output: a different color for each kind of hit</td></tr>
+  <tr><td>1</td><td>12&nbsp;V white LED strip (short section)</td><td>Output: a flash pattern for each kind of hit</td></tr>
+  <tr><td>1</td><td>IRLZ44N N-channel MOSFET (logic-level)</td><td>Lets the Arduino&rsquo;s 5&nbsp;V pin switch the 12&nbsp;V strip</td></tr>
+  <tr><td>4</td><td>220&nbsp;&Omega; resistors</td><td>3 limit current to the RGB LED&rsquo;s colors; 1 is the MOSFET gate resistor (R1)</td></tr>
+  <tr><td>1</td><td>10&nbsp;k&Omega; resistor</td><td>Gate pulldown (R2): keeps the strip off while the Arduino boots</td></tr>
+  <tr><td>1</td><td>12&nbsp;V DC adapter + barrel-jack terminal adapter</td><td>Powers the LED strip only</td></tr>
+  <tr><td>1</td><td>Laptop with Chrome (or Edge) + USB cable</td><td>Output: plays the drum and crash sounds through p5.js and Web Serial; also powers the Uno</td></tr>
+  <tr><td>1</td><td>Full-size breadboard + male-to-male jumper wires</td><td>Connections on the board</td></tr>
+  <tr><td>12</td><td>Female-to-male jumper wires</td><td>Let the ultrasonic sensor, accelerometer and RGB LED mount on the box (4 each)</td></tr>
+  <tr><td>1</td><td>Shoebox, white paper, tape/hot glue</td><td>Enclosure</td></tr>
+</table>
+
+<h3>Schematic</h3>
+<figure>
+  <img src="thwack_schematic.png" alt="Schematic: HC-SR04 ultrasonic sensor on D7 (trig) and D8 (echo); MPU-6500 accelerometer on A4 (SDA) and A5 (SCL), powered from the Arduino's 3.3V pin; RGB LED red, green and blue legs on D5, D6 and D10 through 220 ohm resistors with the common cathode to ground; D9 through a 220 ohm gate resistor to an IRLZ44N MOSFET with a 10k pulldown, switching a 12V white LED strip powered by a 12V adapter; the laptop connected to the Arduino over USB.">
+  <figcaption>There are three power domains. The <strong>5&nbsp;V logic rail</strong> from the Arduino powers the ultrasonic sensor. The <strong>3.3&nbsp;V pin</strong> powers only the accelerometer, because some versions of this board can&rsquo;t take 5&nbsp;V. The <strong>12&nbsp;V load rail</strong> from the adapter powers only the LED strip. All grounds are tied together, which the MOSFET needs: its gate voltage is measured against the same ground as the strip&rsquo;s return path. The laptop connects over USB, which both powers the Uno and carries the &ldquo;DRUM&rdquo; and &ldquo;CRASH&rdquo; messages.</figcaption>
+</figure>
+
+<h3>Wiring</h3>
+<figure>
+  <img src="thwack_breadboard.png" alt="Breadboard wiring diagram for Thwack showing the Arduino, ultrasonic sensor, MPU-6500, RGB LED with three resistors, MOSFET circuit, LED strip and 12V adapter.">
+  <figcaption>Breadboard layout. The ultrasonic sensor, the accelerometer and the RGB LED sit <strong>off the board on female-to-male jumper wires</strong> (the black ends are the female connectors pushed onto their pins), so each can be mounted where it needs to be on the box: the sensor behind the front holes, the accelerometer glued to a wall, the LED poking through the lid. The sensors&rsquo; wires go straight to the Uno&rsquo;s pins and power rails. The top rails are 5&nbsp;V and GND from the Arduino; the bottom rails are 12&nbsp;V and GND from the adapter, with a jumper tying the two GND rails together. The three 220&nbsp;&Omega; resistors stay on the board and bridge the center gap, linking each RGB LED wire in the top half to its Arduino wire in the bottom half.</figcaption>
+</figure>
+<table>
+  <tr><th>Arduino pin</th><th>Connects to</th></tr>
+  <tr><td>D7 / D8</td><td>HC-SR04 Trig / Echo, on jumpers (VCC &rarr; 5&nbsp;V rail, GND &rarr; a Uno GND pin)</td></tr>
+  <tr><td>A4 / A5</td><td>MPU-6500 SDA / SCL, on jumpers (VCC &rarr; Uno <strong>3.3&nbsp;V</strong> pin, GND &rarr; a Uno GND pin; the other 6 pins unconnected)</td></tr>
+  <tr><td>D5 / D6 / D10</td><td>RGB LED red / green / blue, each through a 220&nbsp;&Omega; resistor on the breadboard, then a jumper to the LED; long (common) leg &rarr; GND rail</td></tr>
+  <tr><td>D9</td><td>220&nbsp;&Omega; &rarr; IRLZ44N Gate; 10&nbsp;k&Omega; Gate &rarr; GND; Source &rarr; GND; Drain &rarr; strip &minus;; strip + &rarr; 12&nbsp;V</td></tr>
+  <tr><td>USB</td><td>Laptop (power + serial)</td></tr>
+</table>
+
+<h3>Circuit</h3>
+<figure>
+  <img src="thwack_breadboard_photo.jpg" alt="Photo of the real Thwack circuit on a breadboard: Arduino Uno, ultrasonic sensor, MPU-6500 board, glowing RGB LED and MOSFET, with the LED strip connected by alligator clips.">
+  <figcaption>The working circuit on the breadboard, before going into the enclosure.</figcaption>
+</figure>
+<figure>
+  <img src="thwack_swipe_test.jpg" alt="A hand swiping over the breadboard while the RGB LED glows and the white LED strip flashes.">
+  <figcaption>Testing a swipe: the RGB LED changes color and the white LED strip flashes at the same moment.</figcaption>
+</figure>
+<p>The same wiring inside the finished enclosure is shown in the <a href="#enclosure">Enclosure</a> section below.</p>
+
+<h3>How the code works</h3>
+<p><strong>Detecting a swipe.</strong> Every 40&nbsp;ms the Arduino sends a 10&nbsp;&micro;s pulse on Trig and times how long Echo stays HIGH. Sound takes about 58&nbsp;&micro;s to travel 1&nbsp;cm and back, so <code>distance = echoTime / 58</code>. A hit only counts at the moment a hand <em>enters</em> the 15&nbsp;cm zone, so holding your hand still doesn&rsquo;t keep triggering, and the hand has to leave before it can hit again. The 40&nbsp;ms gap lets old echoes die out, and a 6&nbsp;ms timeout on <code>pulseIn()</code> keeps the loop fast when nothing is in range.</p>
+<p><strong>Detecting a shake.</strong> The MPU-6500 starts in sleep mode, so <code>setup()</code> wakes it by writing 0 to its power register (<code>0x6B</code>). Every 20&nbsp;ms the Arduino reads the six acceleration bytes starting at register <code>0x3B</code> over I&sup2;C. It adds up how much X, Y and Z changed since the last reading. Resting on a table that number stays small; a shake makes it jump past the threshold (18000 raw units, tuned by testing), which triggers a crash. A 400&nbsp;ms cooldown keeps one shake from counting as several crashes.</p>
+<p><strong>Lights without <code>delay()</code>.</strong> The light effects run on <code>millis()</code> timers inside <code>updateStrip()</code>, which is called every loop. A drum hit fades the strip from full brightness to off over 150&nbsp;ms using PWM through the MOSFET; a crash strobes it on and off four times over 400&nbsp;ms. Because nothing in the loop blocks, the sensors keep being read while the lights are flashing.</p>
+<p><strong>Sound on the laptop.</strong> The Arduino sends each hit as a line of text (<code>DRUM</code> or <code>CRASH</code>) at 9600 baud. The p5.js page uses the p5.webserial library (the same setup as our in-class examples) to read whole lines from the port. It looks up the matching sound file and plays a copy of it, so quick hits overlap the way real drums do instead of cutting each other off. It also flashes the screen. Clicking &ldquo;Connect&rdquo; opens the port and also counts as the user interaction browsers require before they&rsquo;ll play audio.</p>
+
+<h3>Build and run it yourself</h3>
+<ol>
+  <li>Wire the circuit using the schematic and wiring diagram above. Plug in the 12&nbsp;V adapter last.</li>
+  <li>Open <code>final/thwack/thwack.ino</code> in the Arduino IDE and upload it to the Uno. To tune it, set <code>DEBUG = true</code>, then watch the distances and shake values in the Serial Monitor and adjust <code>HIT_DISTANCE_CM</code> and <code>SHAKE_THRESHOLD</code>. Set <code>DEBUG</code> back to <code>false</code> when you&rsquo;re done.</li>
+  <li>Close the Serial Monitor; only one program can use the port at a time.</li>
+  <li>Open <code>docs/thwack-web/index.html</code> with Live Server in Chrome or Edge (Web Serial doesn&rsquo;t work in Safari) and click <strong>Connect to Thwack</strong>.</li>
+  <li>Swipe for a drum, shake for a crash.</li>
+</ol>
+<p>The sound page is also live on this site: <a href="thwack-web/index.html">thwack-web</a>.</p>
+
+<h3>Code</h3>
+<details open>
+  <summary>Arduino: <code>thwack.ino</code></summary>
+<pre><code>/*
+  Thwack: air-percussion toy (Arduino side)
+
+  Swipe a hand over the ultrasonic sensor -&gt; drum hit
+  Shake the box (MPU-6500 accelerometer)  -&gt; cymbal crash
+
+  On every hit the Arduino:
+    1. flashes the white 12V LED strip (switched by an IRLZ44N MOSFET)
+    2. sets the RGB LED to that hit&#x27;s color
+    3. sends &quot;DRUM&quot; or &quot;CRASH&quot; over USB serial, so the p5.js page
+       (thwack-web) plays the matching MP3 on the laptop
+
+  Wiring:
+    D7          HC-SR04 TRIG
+    D8          HC-SR04 ECHO           (HC-SR04 VCC -&gt; 5V, GND -&gt; GND)
+    A4 / A5     MPU-6500 SDA / SCL     (VCC -&gt; 3.3V, NOT 5V; GND -&gt; GND)
+                (board is labeled MPU-9250/6500/9255; WHO_AM_I read 0x70 = MPU-6500)
+    D9          220 ohm -&gt; MOSFET gate, 10k ohm gate -&gt; GND
+                MOSFET drain -&gt; strip &quot;-&quot;, source -&gt; GND, strip &quot;+&quot; -&gt; 12V
+    D5/D6/D10   RGB LED red/green/blue, each through a 220 ohm resistor
+  Power: 12V adapter into the Uno&#x27;s barrel jack (shares its 12V with the strip)
+         + USB to the laptop for serial. All grounds tied together.
+*/
+
+#include &lt;Wire.h&gt;
+
+// ---------- Pins ----------
+const int TRIG_PIN = 7;
+const int ECHO_PIN = 8;
+const int STRIP_PIN = 9;   // PWM pin, so the strip can fade
+const int RED_PIN = 5;     // PWM
+const int GREEN_PIN = 6;   // PWM
+const int BLUE_PIN = 10;   // PWM
+
+// Set to true if your RGB LED&#x27;s long leg goes to 5V (common anode)
+const bool COMMON_ANODE = false;
+
+// ---------- Accelerometer ----------
+const int MPU_ADDR = 0x68;  // default I2C address (AD0 left unconnected)
+
+// ---------- Tuning (adjust while testing) ----------
+const int HIT_DISTANCE_CM = 15;             // hand closer than this = swipe
+const unsigned long PING_INTERVAL_MS = 40;  // let old echoes die out between pings
+const unsigned long DRUM_COOLDOWN_MS = 120; // ignore re-triggers right after a hit
+const long SHAKE_THRESHOLD = 18000;         // total change in raw accel between reads
+const unsigned long ACCEL_INTERVAL_MS = 20;
+const unsigned long CRASH_COOLDOWN_MS = 400;
+
+// Set to true to print sensor values in the Serial Monitor while tuning.
+// Turn it back off before using the p5 page.
+const bool DEBUG = false;
+
+// ---------- State ----------
+bool handPresent = false;
+unsigned long lastPing = 0, lastDrum = 0;
+unsigned long lastAccelRead = 0, lastCrash = 0;
+int16_t prevAx = 0, prevAy = 0, prevAz = 0;
+
+enum Effect { NONE, POP, STROBE };
+Effect effect = NONE;
+unsigned long effectStart = 0;
+
+// Function declarations (defined below loop)
+void drumHit(unsigned long now);
+void crash(unsigned long now);
+void updateStrip(unsigned long now);
+int readDistanceCm();
+int16_t read16();
+void readAccel(int16_t &amp;ax, int16_t &amp;ay, int16_t &amp;az);
+void setRGB(int r, int g, int b);
+
+void setup() {
+  Serial.begin(9600);  // must match BAUD_RATE in thwack-web/sketch.js
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(STRIP_PIN, OUTPUT);
+  pinMode(RED_PIN, OUTPUT);
+  pinMode(GREEN_PIN, OUTPUT);
+  pinMode(BLUE_PIN, OUTPUT);
+  analogWrite(STRIP_PIN, 0);
+  setRGB(0, 0, 0);
+
+  // Wake the MPU-6500 (it starts in sleep mode)
+  Wire.begin();
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x6B);  // PWR_MGMT_1 register
+  Wire.write(0);     // 0 = awake
+  Wire.endTransmission(true);
+  readAccel(prevAx, prevAy, prevAz);
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  // --- Swipe detection: trigger once when a hand ENTERS range ---
+  if (now - lastPing &gt;= PING_INTERVAL_MS) {
+    lastPing = now;
+    int d = readDistanceCm();
+    bool near = (d &gt; 0 &amp;&amp; d &lt; HIT_DISTANCE_CM);
+    if (DEBUG) { Serial.print(&quot;cm: &quot;); Serial.println(d); }
+    if (near &amp;&amp; !handPresent &amp;&amp; now - lastDrum &gt;= DRUM_COOLDOWN_MS) {
+      drumHit(now);
+      lastDrum = now;
+    }
+    handPresent = near;  // hand must leave range before it can hit again
+  }
+
+  // --- Shake detection: a big sudden change in acceleration ---
+  if (now - lastAccelRead &gt;= ACCEL_INTERVAL_MS) {
+    lastAccelRead = now;
+    int16_t ax, ay, az;
+    readAccel(ax, ay, az);
+    long change = labs((long)ax - prevAx) + labs((long)ay - prevAy) + labs((long)az - prevAz);
+    prevAx = ax; prevAy = ay; prevAz = az;
+    if (DEBUG) { Serial.print(&quot;shake: &quot;); Serial.println(change); }
+    if (change &gt; SHAKE_THRESHOLD &amp;&amp; now - lastCrash &gt;= CRASH_COOLDOWN_MS) {
+      crash(now);
+      lastCrash = now;
+    }
+  }
+
+  updateStrip(now);
+}
+
+// ---------- Hits ----------
+void drumHit(unsigned long now) {
+  Serial.println(&quot;DRUM&quot;);
+  setRGB(0, 80, 255);  // blue
+  effect = POP;
+  effectStart = now;
+}
+
+void crash(unsigned long now) {
+  Serial.println(&quot;CRASH&quot;);
+  setRGB(255, 140, 0);  // gold
+  effect = STROBE;
+  effectStart = now;
+}
+
+// Runs every loop so the light effects never block sensing (no delay())
+void updateStrip(unsigned long now) {
+  unsigned long t = now - effectStart;
+  if (effect == POP) {
+    // drum: full brightness, fading out over 150 ms
+    if (t &gt;= 150) { analogWrite(STRIP_PIN, 0); effect = NONE; }
+    else analogWrite(STRIP_PIN, 255 - (t * 255 / 150));
+  } else if (effect == STROBE) {
+    // crash: 4 flashes, 50 ms on / 50 ms off
+    if (t &gt;= 400) { analogWrite(STRIP_PIN, 0); effect = NONE; }
+    else analogWrite(STRIP_PIN, ((t / 50) % 2 == 0) ? 255 : 0);
+  }
+}
+
+// ---------- Sensors ----------
+// Distance in cm, or -1 if nothing within about 1 m
+int readDistanceCm() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  unsigned long us = pulseIn(ECHO_PIN, HIGH, 6000);  // 6 ms timeout keeps the loop fast
+  if (us == 0) return -1;
+  return us / 58;  // sound takes ~58 us to go 1 cm and back
+}
+
+// Reads one 16-bit value (high byte first) from the I2C buffer
+int16_t read16() {
+  int16_t hi = Wire.read();
+  int16_t lo = Wire.read();
+  return (hi &lt;&lt; 8) | (lo &amp; 0xFF);
+}
+
+void readAccel(int16_t &amp;ax, int16_t &amp;ay, int16_t &amp;az) {
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x3B);  // ACCEL_XOUT_H, first of the 6 accel bytes
+  Wire.endTransmission(false);
+  Wire.requestFrom(MPU_ADDR, 6, true);
+  ax = read16();
+  ay = read16();
+  az = read16();
+}
+
+// ---------- RGB LED ----------
+void setRGB(int r, int g, int b) {
+  if (COMMON_ANODE) { r = 255 - r; g = 255 - g; b = 255 - b; }
+  analogWrite(RED_PIN, r);
+  analogWrite(GREEN_PIN, g);
+  analogWrite(BLUE_PIN, b);
+}
+</code></pre>
+</details>
+<details>
+  <summary>p5.js: <code>thwack-web/sketch.js</code></summary>
+<pre><code>// Thwack (web side)
+// Listens for &quot;DRUM&quot; / &quot;CRASH&quot; lines from the Arduino over Web Serial,
+// plays the matching sound, and flashes the screen in the same color as the RGB LED.
+// Open with Live Server in Chrome or Edge (Web Serial only works in Chromium browsers).
+
+const BAUD_RATE = 9600; // must match Serial.begin() in thwack.ino
+
+// Put your sound files in a &quot;sounds&quot; folder next to this file
+const sounds = {
+  DRUM: new Audio(&quot;sounds/drum.wav&quot;),
+  CRASH: new Audio(&quot;sounds/crash.wav&quot;),
+};
+
+// Screen flash color for each hit (matches the RGB LED)
+const colors = {
+  DRUM: [0, 80, 255],
+  CRASH: [255, 140, 0],
+};
+
+let port;
+let connectBtn;
+let lastHit = null;   // &quot;DRUM&quot; or &quot;CRASH&quot;
+let hitTime = 0;      // millis() when it happened
+let hitCount = 0;
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  textAlign(CENTER, CENTER);
+
+  port = createSerial();
+
+  // Clicking Connect also counts as the &quot;user gesture&quot; browsers require before playing audio
+  connectBtn = createButton(&quot;Connect to Thwack&quot;);
+  connectBtn.position(20, 20);
+  connectBtn.mousePressed(onConnectButtonClicked);
+}
+
+function draw() {
+  // Handle every complete line waiting in the serial buffer
+  let line = port.readUntil(&quot;\n&quot;);
+  while (line.length &gt; 0) {
+    handleMessage(line.trim());
+    line = port.readUntil(&quot;\n&quot;);
+  }
+
+  // Background flash that fades over 300 ms
+  background(17);
+  if (lastHit) {
+    const fade = constrain(1 - (millis() - hitTime) / 300, 0, 1);
+    const [r, g, b] = colors[lastHit];
+    background(r * fade + 17 * (1 - fade), g * fade + 17 * (1 - fade), b * fade + 17 * (1 - fade));
+  }
+
+  fill(255);
+  textSize(min(width, height) / 6);
+  text(lastHit ? lastHit + &quot;!&quot; : &quot;THWACK&quot;, width / 2, height / 2);
+  textSize(18);
+  fill(180);
+  text(port.opened() ? &quot;Hits: &quot; + hitCount : &quot;Click Connect, then pick your Arduino&#x27;s port&quot;,
+       width / 2, height / 2 + min(width, height) / 6);
+
+  connectBtn.html(port.opened() ? &quot;Disconnect&quot; : &quot;Connect to Thwack&quot;);
+}
+
+function handleMessage(msg) {
+  const sound = sounds[msg];
+  if (!sound) return; // ignore anything else (like DEBUG prints)
+
+  // Play a copy so quick hits can overlap instead of cutting each other off
+  sound.cloneNode().play();
+
+  lastHit = msg;
+  hitTime = millis();
+  hitCount++;
+}
+
+function onConnectButtonClicked() {
+  if (!port.opened()) {
+    port.open(BAUD_RATE);
+  } else {
+    port.close();
+  }
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+}
+</code></pre>
+</details>
+<details>
+  <summary>Web page: <code>thwack-web/index.html</code></summary>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+  &lt;head&gt;
+    &lt;meta charset=&quot;utf-8&quot; /&gt;
+    &lt;title&gt;Thwack&lt;/title&gt;
+    &lt;script src=&quot;https://cdn.jsdelivr.net/npm/p5@1.11.1/lib/p5.min.js&quot;&gt;&lt;/script&gt;
+    &lt;script src=&quot;https://unpkg.com/@gohai/p5.webserial@^1/libraries/p5.webserial.js&quot;&gt;&lt;/script&gt;
+    &lt;style&gt;
+      body { margin: 0; background: #111; overflow: hidden; font-family: system-ui, sans-serif; }
+      button { font-size: 16px; padding: 8px 14px; }
+    &lt;/style&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;script src=&quot;sketch.js&quot;&gt;&lt;/script&gt;
+  &lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+</details>
+
+<h3 id="enclosure">Enclosure</h3>
+<figure>
+  <img src="thwack_finished.jpg" alt="The finished Thwack box on a desk: a shoebox wrapped in white paper with Thwack written on the lid and crash written on the side, a glowing paper window and a blue RGB LED on the lid, and a laptop behind it showing DRUM! on a blue screen.">
+  <figcaption>The finished Thwack box, with the laptop showing a drum hit.</figcaption>
+</figure>
+<p>Thwack is built into a 29.5 &times; 19 &times; 11&nbsp;cm shoebox with a hinged lid, partly wrapped in white paper and labeled by hand: &ldquo;Thwack&rdquo; on the lid, &ldquo;Drum&rdquo; on the front, and &ldquo;crash&rdquo; on the side. The ultrasonic sensor&rsquo;s two transducers poke through holes in the front wall, so you swipe in front of them. The lid has a window covered with tissue paper, and the LED strip is taped to the underside of the lid just below it, so the window glows on every hit. The RGB LED pokes up through a small hole near a corner of the lid.</p>
+<p>Inside, the breadboard and the Uno are held down with painter&rsquo;s tape. The Uno sits against the back wall with its USB cable leaving through a hole directly behind it, and the 12&nbsp;V adapter plugs in through a square hole in the side wall, into a barrel-jack terminal. The accelerometer is taped to the inside of the left wall so it moves with the box, and the ultrasonic sensor is taped behind its holes. The sensors and RGB LED are connected with female-to-male jumpers so each could be mounted where it needed to be. The LED strip is still connected with alligator clips, taped down so shaking doesn&rsquo;t pull them off.</p>
+<p>I planned the layout before cutting: a top-down sketch and a 3D model of the box, then a printed cut template at actual size for the sensor holes, cable hole, glow window and LED hole.</p>
+<div class="photo-grid">
+  <figure><img src="thwack_front.jpg" alt="Front of the Thwack box: the ultrasonic sensor's two round transducers poke through holes in the wall, with labels reading Drum and Annie Lam."><figcaption>Front: swipe in front of the sensor&rsquo;s two &ldquo;eyes&rdquo; for a drum hit.</figcaption></figure>
+  <figure><img src="thwack_lid.jpg" alt="Top of the lid: a label reading Thwack, a rectangular window covered with tissue paper, and the RGB LED poking through a small hole."><figcaption>Lid: the tissue-paper glow window and the RGB LED.</figcaption></figure>
+  <figure><img src="thwack_power_side.jpg" alt="Side of the box with a square hole where the 12 V adapter plugs into a barrel-jack terminal, labeled #Thwack."><figcaption>Side: the 12&nbsp;V adapter plugs in here (LED strip power).</figcaption></figure>
+  <figure><img class="tall" src="thwack_usb_back.jpg" alt="The box from behind with its USB cable coming out of a hole in the back wall and running to the laptop."><figcaption>Back: the USB cable to the laptop (Uno power and sound).</figcaption></figure>
+  <figure><img src="thwack_inside_open.jpg" alt="The box open: the LED strip taped under the lid below the tissue-paper window, with the breadboard, Uno and wiring inside the box."><figcaption>Inside, lid open: the LED strip sits under the glow window.</figcaption></figure>
+  <figure><img src="thwack_inside_top.jpg" alt="Top-down view inside the box: the Uno against the back wall with its USB port at a hole, the breadboard taped down, the accelerometer taped to the left wall and the ultrasonic sensor taped to the front wall."><figcaption>Inside, from above: Uno at the back, accelerometer on the left wall, sensor at the front.</figcaption></figure>
+</div>
+
+<!-- ========================================================= PROCESS -->
+<h2>Process</h2>
+
+<h3>Coming up with the idea</h3>
+<p>I started with the in-class brainstorm: list everyday frustrations, pick one, then map inputs and outputs to our kit. My first ideas were practical devices like a plant-care reminder, a posture coach and a fridge-door timer. They all solved real problems, but they felt like devices that nag you, and that wasn&rsquo;t what I wanted to build. I realized I wanted something <strong>playful and interactive</strong> instead, and narrowed it to two: an air-drum toy and a tabletop fortune-teller. I chose the drum because it builds directly on the sound and light timing from my earlier beat-sync and LED strip work, and because it has fewer fragile moving parts than the fortune-teller&rsquo;s card-flipping mechanism. My original plan is on my <a href="p0.html">proposal page</a>.</p>
+
+<h3>Approach</h3>
+<p>I built one part at a time and tested each before adding the next: power rails first, then the ultrasonic sensor, then the accelerometer, then the RGB LED, and the MOSFET and LED strip last. For each step I turned on a <code>DEBUG</code> mode that prints the raw sensor values to the Serial Monitor, so I could see the numbers before relying on them. Only when every part worked alone did I connect the laptop sound page.</p>
+
+<figure>
+  <video src="thwack_prototype_test.mp4" controls playsinline preload="metadata"></video>
+  <figcaption>The first full test on the breadboard, before the enclosure: everything worked together for the first time.</figcaption>
+</figure>
+
+<h3>What changed along the way</h3>
+<ul>
+  <li><strong>White strip, so I added an RGB LED.</strong> My proposal assumed an RGB LED strip, but the 12&nbsp;V strip in my kit only makes white light. I kept it for big flashes, changed it to a different <em>flash pattern</em> per hit, and added a single RGB LED from the kit for color.</li>
+  <li><strong>Buzzer to real drum sounds.</strong> At the proposal stage I planned to use a passive buzzer. Feedback pointed out that a buzzer can only change pitch, so a &ldquo;drum&rdquo; and a &ldquo;crash&rdquo; would just be a low beep and a high beep. Instead of buying an MP3 module and speaker, I reused the Web Serial + p5.js technique from class: the Arduino sends the hit to the laptop, and the laptop plays real drum samples. The trade-off is that Thwack needs the laptop, but it sounds like an actual instrument.</li>
+  <li><strong>The accelerometer wasn&rsquo;t the part on the kit list.</strong> The kit list said GY-521 (MPU-6050), but my board was printed &ldquo;MPU-9250/6500/9255.&rdquo; I wrote a short sketch to read the chip&rsquo;s ID register (<code>WHO_AM_I</code>, <code>0x75</code>). It returned <code>0x70</code>, which means it&rsquo;s an <strong>MPU-6500</strong>. That told me to power it from 3.3&nbsp;V instead of 5&nbsp;V. Its acceleration registers match the MPU-6050&rsquo;s, so my shake code worked without changes.</li>
+  <li><strong>Cleaning up the sounds.</strong> The crash sample was about 20&nbsp;dB quieter than the drum and had 3.5 seconds of silence at the end, so I boosted it, trimmed it to 2 seconds, and removed a short silence at the start so the crash plays the instant you shake.</li>
+  <li><strong>Debugging &ldquo;lights but no sound.&rdquo;</strong> On the first full test, the screen and LEDs reacted but nothing played. That meant the Arduino-to-laptop connection worked, so the problem had to be in playing the audio. It turned out the page was still looking for <code>.mp3</code> files when my samples were <code>.wav</code>.</li>
+</ul>
+
+<h3>Lessons learned</h3>
+<p><strong>1. Check what your hardware actually is.</strong> I assumed my accelerometer was the part on the kit list, and if I had followed the usual MPU-6050 wiring I would have powered it from 5&nbsp;V. Reading the chip&rsquo;s own ID took five minutes and told me exactly what I had. Labels, kit lists and tutorials can all be wrong about your specific part; the part itself can tell you.</p>
+<p><strong>2. Feedback can reshape the design for the better.</strong> The buzzer would have &ldquo;worked&rdquo; and met the requirements, but it wouldn&rsquo;t have felt like drumming. Taking the feedback seriously pushed me toward real samples, and because I reused a technique we&rsquo;d already learned (Web Serial), it made the project better without buying anything. A small change in the output had a big effect on how the product feels.</p>
+
+<h3>Sound credits</h3>
+<ul>
+  <li>Drum: <a href="https://freesound.org/people/deleted_user_5205523/sounds/340473/">&ldquo;Junk Drum Kit: Kick (Single Hit)&rdquo;</a> by deleted_user_5205523 on freesound.org, Creative Commons 0 (public domain)</li>
+  <li>Cymbal crash: <a href="https://freesound.org/people/minorr/sounds/104220/">&ldquo;CRASH Zildian A Custom 16&#39;&#39; centr PF.wav&rdquo;</a> by minorr on freesound.org, Creative Commons 0 (public domain). Trimmed to 2&nbsp;s and boosted 18&nbsp;dB.</li>
+</ul>
+
+<h3>AI use</h3>
+<p>I used Claude throughout this project: brainstorming project ideas and checking them against our kit list, drafting my proposal in HTML, writing and debugging the Arduino sketch and the p5.js page, planning the pin assignments, generating the breadboard and schematic diagrams from my prototypes, identifying my accelerometer chip, cleaning up the sound files, debugging the missing-sound problem, and mocking up enclosure ideas. I built and wired the circuit, tested and tuned it on the real hardware, chose the direction at each decision point, and built the enclosure.</p>
+
+</body>
+</html>
